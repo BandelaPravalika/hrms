@@ -1,3 +1,12 @@
+import sys
+import io
+
+# Force stdout and stderr to UTF-8 on Windows to avoid UnicodeEncodeError in print statements
+if sys.platform.startswith('win'):
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+        sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+
 import logging
 import os
 from datetime import timedelta
@@ -64,6 +73,8 @@ from routes.notification_routes import notification_bp
 from routes.employee_background import employee_bg_bp
 from routes.desk_routes import desk_bp
 from routes.document_center_routes import doc_center_bp
+from routes.settings_routes import settings_bp
+from routes.preferences_routes import preferences_bp
 
 from models.permission import Permission, UserPermission
 from models.department import Department
@@ -153,6 +164,8 @@ app.register_blueprint(doc_center_bp, url_prefix='/api/document-center')
 app.register_blueprint(notification_bp, url_prefix='/api/notifications')
 app.register_blueprint(employee_bg_bp)
 app.register_blueprint(main_bp)
+app.register_blueprint(settings_bp, url_prefix="/api/settings")
+app.register_blueprint(preferences_bp, url_prefix="/api/user")
 
 @app.after_request
 def add_security_headers(response):

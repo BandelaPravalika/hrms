@@ -77,6 +77,7 @@ def _save_text_as_file(content: str, file_prefix: str) -> str:
         f.write(content)
     return path
 
+
 def _send_email_with_attachment(to_email: str, subject: str, body: str, file_path: str) -> bool:
     smtp_server = current_app.config.get("MAIL_SERVER", "smtp.gmail.com")
     smtp_port = int(current_app.config.get("MAIL_PORT", 587))
@@ -84,11 +85,11 @@ def _send_email_with_attachment(to_email: str, subject: str, body: str, file_pat
     smtp_pass = current_app.config.get("MAIL_PASSWORD")
 
     if not smtp_user or not smtp_pass:
-        print("❌ Mail credentials missing (MAIL_USERNAME / MAIL_PASSWORD).")
+        print("[ERROR] Mail credentials missing (MAIL_USERNAME / MAIL_PASSWORD).")
         return False
 
     if not file_path or not os.path.exists(file_path):
-        print("❌ Attachment file not found:", file_path)
+        print("[ERROR] Attachment file not found:", file_path)
         return False
 
     try:
@@ -111,10 +112,10 @@ def _send_email_with_attachment(to_email: str, subject: str, body: str, file_pat
         server.send_message(msg)
         server.quit()
 
-        print(f"✅ Email sent to {to_email} with attachment")
+        print(f"[SUCCESS] Email sent to {to_email} with attachment")
         return True
     except Exception as e:
-        print(f"❌ Email error: {e}")
+        print(f"[ERROR] Email error: {e}")
         return False
 
 

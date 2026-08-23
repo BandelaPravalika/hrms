@@ -20,9 +20,9 @@ auth_bp = Blueprint('auth', __name__)
 
 @auth_bp.route('/super-admin/signup', methods=['POST'])
 def super_admin_signup():
-    print("🔹 Received /super-admin/signup request", flush=True)
+    print("[SIGNUP] Received /super-admin/signup request", flush=True)
     data = request.get_json(silent=True)
-    print(f"🔹 Payload: {data}", flush=True)
+    print(f"[SIGNUP] Payload: {data}", flush=True)
 
     try:
         if not data:
@@ -61,15 +61,16 @@ def super_admin_signup():
         db.session.add(sa)
 
         db.session.commit()
+        print(f"[SUCCESS] SuperAdmin created. [DEBUG] Signup OTP for {email} is: {otp}", flush=True)
 
         if send_signup_otp(email, otp):
             return jsonify({'message': 'Signup successful. OTP sent to email.'}), 201
         else:
-            return jsonify({'message': 'Signup successful, but failed to send OTP email.'}), 201
+            return jsonify({'message': 'Signup successful, but failed to send OTP email. CHECK TERMINAL FOR OTP.'}), 201
             
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Signup Error: {e}")
+        print(f"[ERROR] Signup Error: {e}")
         import traceback
         traceback.print_exc()
         return jsonify({'message': 'Internal Server Error', 'error': str(e)}), 500
@@ -114,9 +115,9 @@ def verify_super_admin_otp():
 
 @auth_bp.route('/verify-signup-otp', methods=['POST'])
 def verify_signup_otp():
-    print("🔹 Received /verify-signup-otp request", flush=True)
+    print("[VERIFY] Received /verify-signup-otp request", flush=True)
     data = request.get_json(silent=True) or {}
-    print(f"🔹 Payload received: {data}", flush=True)
+    print(f"[VERIFY] Payload received: {data}", flush=True)
 
     if not data:
         return jsonify({'message': 'Invalid or missing JSON body. Check Content-Type header.'}), 400
@@ -242,18 +243,18 @@ def login():
     email = data['email'].lower().strip()
     password = data['password']
 
-    print(f"🔐 Login Attempt for: {email}")  # Debug log
+    print(f"[LOGIN] Login Attempt for: {email}")  # Debug log
 
     user = User.query.filter_by(email=email).first()
 
     if not user:
-        print(f"❌ Login Failed: User not found for {email}")  # Debug log
+        print(f"[LOGIN] Login Failed: User not found for {email}")  # Debug log
         return jsonify({'message': 'Invalid credentials'}), 401
     
-    print(f"   🔍 Found User: ID={user.id}, Role={user.role}, Status={user.status}")
+    print(f"   [LOGIN] Found User: ID={user.id}, Role={user.role}, Status={user.status}")
 
     if not check_password_hash(user.password, password):
-        print(f"❌ Login Failed: Password mismatch for {email}")  # Debug log
+        print(f"[LOGIN] Login Failed: Password mismatch for {email}")  # Debug log
         return jsonify({'message': 'Invalid credentials'}), 401
 
     if user.status and user.status.upper() != 'ACTIVE':
@@ -365,7 +366,7 @@ def forgot_password():
 @auth_bp.route('/verify-reset-otp', methods=['POST'])
 def verify_reset_otp():
     data = request.get_json()
-    print(f"🔍 Verifying OTP for: {data.get('email')}", flush=True)
+    print(f"[VERIFY] Verifying OTP for: {data.get('email')}", flush=True)
     if not data or not data.get('email') or not data.get('otp'):
         return jsonify({'message': 'Email and OTP are required'}), 400
 
@@ -467,9 +468,10 @@ def change_password():
     user = g.user # User from @token_required decorator
     data = request.get_json()
     
-    current_password = data.get('current_password')
-    new_password = data.get('new_password')
-    confirm_password = data.get('confirm_password')
+    # Accept both camelCase (frontend) and snake_case field names
+    current_password = data.get('currentPassword') or data.get('current_password')
+    new_password = data.get('newPassword') or data.get('new_password')
+    confirm_password = data.get('confirmPassword') or data.get('confirm_password', new_password)
 
     if not all([current_password, new_password, confirm_password]):
         return jsonify({'message': 'Current password, new password, and confirmation are required'}), 400

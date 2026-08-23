@@ -8,6 +8,7 @@ from utils.audit_logger import log_action
 from utils.decorators import token_required, role_required
 from werkzeug.security import generate_password_hash
 from datetime import datetime
+from constants.permissions import MODULES, ACTIONS, get_permission_code
 
 access_control_bp = Blueprint('access_control', __name__)
 
@@ -42,11 +43,40 @@ def get_users_list():
                 'role': user.role,
                 'status': user.status,
                 'last_login': last_login_str,
-                'username': user.username
+                'username': user.username,
+                'permissions': user.get_all_permissions_matrix()
             })
         return jsonify({'success': True, 'users': output}), 200
     except Exception as e:
         return jsonify({'message': 'Failed to fetch users', 'error': str(e)}), 500
+
+@access_control_bp.route('/users/<int:user_id>', methods=['GET'])
+@token_required
+@role_required(['ADMIN', 'HR'])
+def get_user_details(user_id):
+    """
+    Returns the details of a single user along with their active permissions matrix.
+    """
+    try:
+        user = User.query.get_or_404(user_id)
+        if user.company_id != g.user.company_id:
+            return jsonify({'message': 'Unauthorized'}), 403
+            
+        return jsonify({
+            'success': True,
+            'user': {
+                'id': user.id,
+                'name': user.name,
+                'email': user.email,
+                'role': user.role,
+                'status': user.status,
+                'username': user.username,
+                'permissions': user.get_all_permissions_matrix()
+            }
+        }), 200
+    except Exception as e:
+        return jsonify({'message': 'Failed to fetch user details', 'error': str(e)}), 500
+
 
 @access_control_bp.route('/users', methods=['POST'])
 @token_required
@@ -71,13 +101,24 @@ def create_access_user():
         
         # Add granular permissions
         permissions = data.get('permissions', [])
-        for perm_code in permissions:
-            up = UserPermission(
-                user_id=new_user.id,
-                permission_code=perm_code,
-                granted_by=g.user.id
-            )
-            db.session.add(up)
+        if isinstance(permissions, dict):
+            for module, actions in permissions.items():
+                for action in actions:
+                    perm_code = get_permission_code(module, action)
+                    up = UserPermission(
+                        user_id=new_user.id,
+                        permission_code=perm_code,
+                        granted_by=g.user.id
+                    )
+                    db.session.add(up)
+        else:
+            for perm_code in permissions:
+                up = UserPermission(
+                    user_id=new_user.id,
+                    permission_code=perm_code,
+                    granted_by=g.user.id
+                )
+                db.session.add(up)
             
         db.session.commit()
         return jsonify({'message': 'User created successfully', 'user_id': new_user.id}), 201
@@ -106,14 +147,26 @@ def update_access_user(user_id):
         if 'permissions' in data:
             # Delete old permissions
             UserPermission.query.filter_by(user_id=user.id).delete()
-            # Add new ones
-            for perm_code in data['permissions']:
-                up = UserPermission(
-                    user_id=user.id,
-                    permission_code=perm_code,
-                    granted_by=g.user.id
-                )
-                db.session.add(up)
+            
+            permissions = data['permissions']
+            if isinstance(permissions, dict):
+                for module, actions in permissions.items():
+                    for action in actions:
+                        perm_code = get_permission_code(module, action)
+                        up = UserPermission(
+                            user_id=user.id,
+                            permission_code=perm_code,
+                            granted_by=g.user.id
+                        )
+                        db.session.add(up)
+            else:
+                for perm_code in permissions:
+                    up = UserPermission(
+                        user_id=user.id,
+                        permission_code=perm_code,
+                        granted_by=g.user.id
+                    )
+                    db.session.add(up)
                 
         db.session.commit()
         return jsonify({'message': 'User updated successfully'}), 200
@@ -156,6 +209,69 @@ def delete_access_user(user_id):
         db.session.rollback()
         return jsonify({'message': 'Failed to delete user', 'error': str(e)}), 500
 
+def seed_default_company_roles(company_id):
+    """
+    Seeds default roles (ADMIN, HR, MANAGER, EMPLOYEE) and their default permissions
+    for a specific company.
+    """
+    from constants.permissions import ALL_PERMISSIONS
+    
+    default_roles = {
+        'ADMIN': {
+            'description': 'Full administrative control over company HR settings, users, and payroll.',
+            'perms': ALL_PERMISSIONS
+        },
+        'HR': {
+            'description': 'Manages employee onboarding, profiles, training, and attendance.',
+            'perms': [
+                'DASHBOARD_VIEW',
+                'EMPLOYEES_VIEW', 'EMPLOYEES_CREATE', 'EMPLOYEES_EDIT', 'EMPLOYEES_DELETE', 'EMPLOYEES_EXPORT',
+                'ATTENDANCE_VIEW', 'ATTENDANCE_CREATE', 'ATTENDANCE_EDIT', 'ATTENDANCE_EXPORT',
+                'REQUESTS_VIEW', 'REQUESTS_CREATE', 'REQUESTS_EDIT', 'REQUESTS_EXPORT',
+                'ONBOARDING_VIEW', 'ONBOARDING_CREATE', 'ONBOARDING_EDIT', 'ONBOARDING_DELETE',
+                'DOCUMENTS_VIEW', 'DOCUMENTS_CREATE', 'DOCUMENTS_EDIT', 'DOCUMENTS_DELETE',
+                'RECRUITMENT_VIEW', 'RECRUITMENT_CREATE', 'RECRUITMENT_EDIT', 'RECRUITMENT_DELETE'
+            ]
+        },
+        'MANAGER': {
+            'description': 'Oversees team requests, shift delegation, and department activities.',
+            'perms': [
+                'DASHBOARD_VIEW',
+                'MY_TEAM_VIEW', 'MY_TEAM_CREATE', 'MY_TEAM_EDIT', 'MY_TEAM_EXPORT',
+                'EMPLOYEES_VIEW',
+                'ATTENDANCE_VIEW',
+                'REQUESTS_VIEW', 'REQUESTS_EDIT'
+            ]
+        },
+        'EMPLOYEE': {
+            'description': 'Regular employee profile access, punch-in, leaves, and documents.',
+            'perms': [
+                'DASHBOARD_VIEW',
+                'ATTENDANCE_VIEW', 'ATTENDANCE_CREATE',
+                'REQUESTS_VIEW', 'REQUESTS_CREATE',
+                'DOCUMENTS_VIEW'
+            ]
+        }
+    }
+    
+    for role_name, config in default_roles.items():
+        role = Role(
+            name=role_name,
+            description=config['description'],
+            company_id=company_id
+        )
+        db.session.add(role)
+        db.session.flush()
+        
+        for perm in config['perms']:
+            rp = RolePermission(
+                role_id=role.id,
+                permission_code=perm
+            )
+            db.session.add(rp)
+            
+    db.session.commit()
+
 @access_control_bp.route('/roles', methods=['GET'])
 @token_required
 @role_required(['ADMIN', 'HR'])
@@ -165,10 +281,10 @@ def get_roles():
     """
     try:
         roles = Role.query.filter_by(company_id=g.user.company_id).all()
-        # Fallback to static roles if none in DB for this company
+        # Fallback and auto-seed if empty
         if not roles:
-            # Seed default roles if needed? For now just return empty
-            pass
+            seed_default_company_roles(g.user.company_id)
+            roles = Role.query.filter_by(company_id=g.user.company_id).all()
             
         return jsonify({'success': True, 'roles': [r.to_dict() for r in roles]}), 200
     except Exception as e:

@@ -21,6 +21,7 @@ from utils.audit_logger import log_action
 from utils.date_utils import parse_date
 from utils.decorators import token_required, role_required, permission_required
 from constants.permissions_registry import Permissions
+from models.permission import UserPermission
 
 admin_bp = Blueprint('admin', __name__)
 @admin_bp.route('/employees', methods=['GET'])
@@ -186,6 +187,18 @@ def update_employee(emp_id):
                 emp.is_active = False
             elif new_status == 'ACTIVE':
                 emp.is_active = True
+
+        # Map explicit permissions if provided
+        if 'permissions' in data:
+            permissions = data.get('permissions')
+            if isinstance(permissions, list):
+                UserPermission.query.filter_by(user_id=emp.user.id).delete()
+                for perm_code in permissions:
+                    db.session.add(UserPermission(
+                        user_id=emp.user.id,
+                        permission_code=perm_code,
+                        granted_by=g.user.id
+                    ))
 
     # Update employee fields
     direct_fields = ['full_name', 'department', 'designation', 'phone_number', 'personal_email', 'pay_grade', 'employment_type', 'gender', 'company_email']
@@ -430,6 +443,21 @@ def _create_employee_impl():
     except Exception as e:
         db.session.rollback()
         return jsonify({'message': 'Error creating user account', 'detail': str(e)}), 500
+
+    # 5.5 Map explicit permissions if provided
+    permissions = data.get('permissions', [])
+    if isinstance(permissions, list) and permissions:
+        for perm_code in permissions:
+            db.session.add(UserPermission(
+                user_id=new_user.id,
+                permission_code=perm_code,
+                granted_by=g.user.id
+            ))
+        try:
+            db.session.flush()
+        except Exception as e:
+            db.session.rollback()
+            return jsonify({'message': 'Error assigning permissions', 'detail': str(e)}), 500
 
     # 6. Generate Employee ID
     if company.last_user_number is None:

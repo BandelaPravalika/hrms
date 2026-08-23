@@ -16,7 +16,7 @@ def _send_plain_email(to_email: str, subject: str, body: str) -> bool:
     smtp_pass = current_app.config.get("MAIL_PASSWORD")
 
     if not smtp_user or not smtp_pass:
-        print("❌ Mail credentials missing (MAIL_USERNAME / MAIL_PASSWORD).")
+        print("[ERROR] Mail credentials missing (MAIL_USERNAME / MAIL_PASSWORD).")
         return False
 
     try:
@@ -34,10 +34,10 @@ def _send_plain_email(to_email: str, subject: str, body: str) -> bool:
         server.send_message(msg)
         server.quit()
 
-        print(f"✅ Email sent to {to_email}")
+        print(f"[SUCCESS] Email sent to {to_email}")
         return True
     except Exception as e:
-        print(f"❌ Email error: {e}")
+        print(f"[ERROR] Email error: {e}")
         return False
 
 

@@ -34,7 +34,7 @@ def send_async_email(msg):
     password = os.getenv("MAIL_PASSWORD")
 
     if not password:
-        print("⚠️ MAIL_PASSWORD not set. Skipping login notification email.")
+        print("[WARNING] MAIL_PASSWORD not set. Skipping login notification email.")
         return
 
     try:
@@ -44,9 +44,9 @@ def send_async_email(msg):
         server.login(sender_email, password)
         server.send_message(msg)
         server.quit()
-        print(f"✅ Email sent to {msg['To']}")
+        print(f"[SUCCESS] Email sent to {msg['To']}")
     except Exception as e:
-        print(f"❌ Error sending email: {e}")
+        print(f"[ERROR] Error sending email: {e}")
 
 def send_security_alert_email(to_email, login_time):
     """Sends a security alert email about a new login."""
